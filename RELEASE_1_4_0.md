@@ -7,12 +7,14 @@ This update adds native support for the **Realtek RTL8192EE** PCIe card (`10ec:8
 ## Tested
 One RTL8192EE card on an AMD Hackintosh with macOS Tahoe 26.7.5:
 - Scan, WPA2 join, DHCP and internet traffic
-- About 2 ms ping to the router, no packet loss
-- Upload about 48 Mbit/s
+- About 2 ms ping to the router when idle; at most 1 of 50 packets lost in a run
+- Turning Wi-Fi off and on, and a one-minute sleep: reconnects on its own in about 2 seconds
+- Download 13-49 Mbit/s, upload 27-58 Mbit/s, varying between runs on a shared 2.4 GHz channel
 
 ## Known limits
-- Download speed varied between 15 and 45 Mbit/s. The cause is not known yet.
-- Not tested: turning Wi-Fi off and on, sleep/wake, long use, WPA3, AirDrop, and other macOS versions.
+- One download and two uploads stalled briefly during testing. The cause is not known.
+- Reconnecting after sleep needs "Automatically join this network" turned on for that network.
+- Not tested: long sleep, long use, use without Ethernet connected, WPA3, AirDrop, and other macOS versions.
 - The hardware tests ran on the build before the version number changed; the driver code is the same.
 - The other Realtek cards supported by AirPort-RTW are still included, but were not tested with this build.
 

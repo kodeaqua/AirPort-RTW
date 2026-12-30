@@ -9,6 +9,7 @@ Core: Linux v6.17 `rtlwifi/rtl8192ee`, compiled against `src/compat` plus `src/r
 | 2. Core compiles, no missing or duplicate symbols (`make rtl8192ee-core`) | done |
 | 3. Power on, firmware, radio init, passive scan (`sudo build/out/rtlscan`, then `ioreg -r -c RTL8192EEProbe -l`) | passed on hardware 2026-12-30 (firmware 35.7, MCUFWDL `000706C6`, 16 beacons from 4 BSSIDs, no DMA leak) |
 | 4. Frontend hookup (core-ops dispatch), WPA2 join (`make airport`) | WPA2 join, DHCP and traffic passed on hardware 2026-12-30 (45 Mbit/s down, 47 up, HT20, macOS 26.7.5) |
+| 5. Wi-Fi off/on, sleep/wake | passed on hardware 2026-12-30 (one-minute sleep, auto-join about 2 s after wake) |
 
 Setup: `scripts/bootstrap-deps.sh`, then `scripts/fetch-rtlwifi.sh`.
 
@@ -22,7 +23,11 @@ Things that compile but bite at runtime:
 - RX descriptors include CRC-error frames (`RCR_ACRC32`), so the ring advances more than the frame count.
 - Upstream counts received buffers with `calc_fifo_space()`, one too few, so the newest frame waited for the next
   interrupt (gateway ping averaged 50 ms). Fixed by `patches/rtlwifi/0003`; 2 ms on hardware afterwards.
-  Open: downloads measured 15-28 Mbit/s in that session against 45 before, on a busy machine; cause not known.
 - btcoexist is not built (`patches/rtlwifi/0001`).
+
+Throughput on hardware varies between runs: 13-49 Mbit/s down, 27-58 up, with brief stalls (one download, two uploads) of unknown cause.
+Ruled out for the slow runs: CPU load, AWDL channel hops (`awdl_hops_performed=0`), weak signal (about -20 dBm) and a
+Wi-Fi off/on. `RX_REORDER_LATE_DROPS` rises with almost no skipped frames, which points to retransmissions on a busy
+channel; this was not confirmed with a capture.
 
 Probe results: `ioreg -r -c RTL8192EEProbe -l`. Do not load the probe together with a driver for the same card.
