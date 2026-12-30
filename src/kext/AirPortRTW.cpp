@@ -14,6 +14,7 @@
 
 extern "C" {
 #include "../compat/rtw88_compat.h"
+#include "../compat/rtw88_core_ops.h"
 }
 extern "C" boolean_t preemption_enabled(void);
 
@@ -203,6 +204,8 @@ bool AirPortRTW::start(IOService *provider)
     _compatPciDev->vendor  = _pciDev->configRead16(0x00);
     _compatPciDev->device  = _pciDev->configRead16(0x02);
     _compatPciDev->kext_dev = this;
+    if (_compatPciDev->device == 0x818B)
+        rtw88_set_core_ops(&rtl8192ee_core_ops);
     _compatPciDev->resource[2]     = (resource_size_t)_mmioBase;
     _compatPciDev->resource_len[2] = (resource_size_t)_mmioMap->getLength();
 

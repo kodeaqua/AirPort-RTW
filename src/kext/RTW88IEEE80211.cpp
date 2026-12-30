@@ -26,6 +26,7 @@ static mbuf_t rtw88_make_packet_mbuf(const void *src, uint32_t len);
 
 extern "C" {
 #include "../compat/rtw88_compat.h"
+#include "../compat/rtw88_core_ops.h"
 
 /* Linux driver public API */
 int  rtw_core_init(struct rtw_dev *rtwdev);
@@ -499,6 +500,15 @@ static const struct rtw88_pci_id_entry rtw88_pci_chip_table[] = {
     { 0, nullptr }
 };
 
+/* Core teardown: alternate core if one is registered, otherwise PCI. */
+static void rtw88_remove_core(struct pci_dev *pdev)
+{
+    if (RTW88_OPS(remove))
+        g_rtw88_core_ops->remove(pdev);
+    else
+        rtw_pci_remove(pdev);
+}
+
 /* Forward declaration of hw_callbacks struct from compat.c */
 struct rtw88_hw_callbacks {
     void (*rx_frame)(void *kext_hw, struct sk_buff *skb);
@@ -849,34 +859,41 @@ IOReturn RTW88IEEE80211::start()
 {
     RTW88_STAGE("IEEE80211::start entered");
 
-    /* Look up chip info from PCI device ID */
-    const struct rtw_chip_info *chip = nullptr;
-    for (int i = 0; rtw88_pci_chip_table[i].device != 0; i++) {
-        if (rtw88_pci_chip_table[i].device == _pcidev->device) {
-            chip = rtw88_pci_chip_table[i].chip;
-            break;
+    int ret;
+    if (RTW88_OPS(probe)) {
+        /* Alternate core: it owns chip selection and hw allocation. */
+        RTW88_STAGE("calling core ops probe (%s)", g_rtw88_core_ops->name);
+        ret = g_rtw88_core_ops->probe(_pcidev);
+    } else {
+        /* Look up chip info from PCI device ID */
+        const struct rtw_chip_info *chip = nullptr;
+        for (int i = 0; rtw88_pci_chip_table[i].device != 0; i++) {
+            if (rtw88_pci_chip_table[i].device == _pcidev->device) {
+                chip = rtw88_pci_chip_table[i].chip;
+                break;
+            }
         }
-    }
-    if (!chip) {
-        IOLog("rtw88: unknown PCI device %04x — cannot probe\n", _pcidev->device);
-        return kIOReturnUnsupported;
-    }
-    _rxNoiseSupported = chip == &rtw8821c_hw_spec;
-    RTW88_STAGE("chip matched: device=%04x", _pcidev->device);
+        if (!chip) {
+            IOLog("rtw88: unknown PCI device %04x — cannot probe\n", _pcidev->device);
+            return kIOReturnUnsupported;
+        }
+        _rxNoiseSupported = chip == &rtw8821c_hw_spec;
+        RTW88_STAGE("chip matched: device=%04x", _pcidev->device);
 
-    const struct pci_device_id fake_id = {
-        .vendor      = _pcidev->vendor,
-        .device      = _pcidev->device,
-        .subvendor   = PCI_ANY_ID,
-        .subdevice   = PCI_ANY_ID,
-        .driver_data = (unsigned long)chip,
-    };
+        const struct pci_device_id fake_id = {
+            .vendor      = _pcidev->vendor,
+            .device      = _pcidev->device,
+            .subvendor   = PCI_ANY_ID,
+            .subdevice   = PCI_ANY_ID,
+            .driver_data = (unsigned long)chip,
+        };
 
-    RTW88_STAGE("calling rtw_pci_probe");
-    int ret = rtw_pci_probe(_pcidev, &fake_id);
-    RTW88_STAGE("rtw_pci_probe returned %d", ret);
+        RTW88_STAGE("calling rtw_pci_probe");
+        ret = rtw_pci_probe(_pcidev, &fake_id);
+        RTW88_STAGE("rtw_pci_probe returned %d", ret);
+    }
     if (ret != 0) {
-        IOLog("rtw88: rtw_pci_probe failed: %d\n", ret);
+        IOLog("rtw88: core probe failed: %d\n", ret);
         return kIOReturnError;
     }
 
@@ -964,7 +981,7 @@ fail_vif:
         _vif = nullptr;
     }
 fail_probe:
-    rtw_pci_remove(_pcidev);
+    rtw88_remove_core(_pcidev);
     _rtwdev = nullptr;
     _hw = nullptr;
     _powered = false;
@@ -1016,7 +1033,7 @@ void RTW88IEEE80211::stop()
         _hw->ops->stop(_hw, false);
     _powered = false;
 
-    if (_pcidev) rtw_pci_remove(_pcidev);
+    if (_pcidev) rtw88_remove_core(_pcidev);
     _rtwdev = nullptr;
     _hw     = nullptr;
     _state  = RTW88_STATE_IDLE;

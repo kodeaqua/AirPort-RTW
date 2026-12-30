@@ -343,6 +343,25 @@ clean:
 #   AirPortRTW.hpp  AirPortRTW.cpp
 #   AirPortRTWInterface.hpp  AirPortRTWInterface.cpp
 
+# RTL8192EE core: Linux rtlwifi compiled against the compat layer (scripts/fetch-rtlwifi.sh first).
+RTLWIFI := $(PROJ_ROOT)/rtlwifi-stable/drivers/net/wireless/realtek/rtlwifi
+RTLWIFI_SRCS := $(addprefix $(RTLWIFI)/, base.c cam.c core.c debug.c efuse.c pci.c ps.c rc.c regd.c stats.c \
+    $(addprefix rtl8192ee/, dm.c fw.c hw.c led.c phy.c pwrseq.c rf.c sw.c table.c trx.c)) \
+    $(PROJ_ROOT)/src/rtlwifi/rtlwifi_glue.c $(PROJ_ROOT)/src/rtlwifi/rtl8192ee_core_ops.c
+RTLWIFI_OBJS := $(patsubst $(PROJ_ROOT)/%.c, $(BUILD_DIR)/rtlwifi/%.o, $(RTLWIFI_SRCS))
+RTLWIFI_CFLAGS := $(KEXT_FLAGS) -I$(PROJ_ROOT)/src/rtlwifi/compat $(COMPAT_FLAGS) \
+    -include $(COMPAT_DIR)/rtw88_compat.h -include $(PROJ_ROOT)/src/rtlwifi/compat/rtlwifi_compat.h -I$(RTLWIFI) \
+    -DRTW88_MACOS=1 -D__KERNEL__ -DCONFIG_PCI=1 \
+    -Werror=implicit-function-declaration -Werror=int-conversion -Werror=incompatible-pointer-types \
+    -Wno-unused-variable -Wno-unused-function -Wno-conversion -Wno-sign-conversion -Wno-shorten-64-to-32
+$(RTLWIFI_OBJS): $(BUILD_DIR)/rtlwifi/%.o: $(PROJ_ROOT)/%.c src/rtlwifi/compat/rtlwifi_compat.h Makefile
+	@mkdir -p $(dir $@)
+	@echo "  CC   $(notdir $<)"
+	@$(CC) $(RTLWIFI_CFLAGS) -c $< -o $@
+.PHONY: rtl8192ee-core
+rtl8192ee-core: $(RTLWIFI_OBJS)
+-include $(RTLWIFI_OBJS:.o=.d)
+
 AIRPORT_KEXT_SKEL := $(PROJ_ROOT)/AirPortRTW.kext
 AIRPORT_OUT_KEXT  := $(OUT_DIR)/AirPortRTW.kext
 AIRPORT_OUT_BIN   := $(AIRPORT_OUT_KEXT)/Contents/MacOS/AirPortRTW
@@ -365,7 +384,7 @@ SAE_INPUTS := $(shell find experimental/wpa3/rtw80211/sae -type f)
 $(SAE_ARCHIVE): $(SAE_INPUTS) scripts/build-sae.sh Makefile
 	DERIVED_FILE_DIR="$(BUILD_DIR)/wpa3" SDKROOT="$(SDK)" MACOSX_DEPLOYMENT_TARGET=13.0 bash scripts/build-sae.sh
 
-AIRPORT_ALL_OBJS := $(DRIVER_OBJS) $(CHIP_OBJS) $(COMPAT_OBJS) $(FIRMWARE_OBJS) $(AIRPORT_KMOD_OBJ) $(AIRPORT_KEXT_OBJS) $(SAE_ARCHIVE)
+AIRPORT_ALL_OBJS := $(DRIVER_OBJS) $(CHIP_OBJS) $(COMPAT_OBJS) $(FIRMWARE_OBJS) $(AIRPORT_KMOD_OBJ) $(AIRPORT_KEXT_OBJS) $(SAE_ARCHIVE) $(RTLWIFI_OBJS)
 
 AIRPORT_LDFLAGS := \
     $(ARCH) -static -nostdlib -Xlinker -kext \
@@ -407,3 +426,36 @@ DEPFILES = $(ALL_OBJS:.o=.d) $(AIRPORT_KEXT_OBJS:.o=.d) $(AIRPORT_KMOD_OBJ:.o=.d
 
 # Compiler flags and ABI macros in this file affect every object.
 $(ALL_OBJS) $(AIRPORT_ALL_OBJS): Makefile
+
+# RTL8192EE bring-up probe (standalone). Do not load together with AirPortRTW.
+# Links the whole core; build/out/rtlscan triggers the scan self test.
+PROBE_KEXT := $(OUT_DIR)/RTL8192EEProbe.kext
+PROBE_BIN  := $(PROBE_KEXT)/Contents/MacOS/RTL8192EEProbe
+PROBE_OBJS := $(addprefix $(BUILD_DIR)/probe/, RTL8192EEProbe.o RTL8192EEScanHost.o rtl8192ee_scan.o kmod_info.o)
+PROBE_LINK := $(PROBE_OBJS) $(RTLWIFI_OBJS) $(DRIVER_OBJS) $(CHIP_OBJS) $(COMPAT_OBJS) $(FIRMWARE_OBJS) \
+    $(BUILD_DIR)/airport/RTW88HwOps.o
+
+$(BUILD_DIR)/probe/%.o: probe/%.cpp Makefile
+	@mkdir -p $(dir $@)
+	$(CXX) $(KEXT_CXXFLAGS) -D__IO80211_TARGET=__MAC_13_0 -D__PRIVATE_SPI__ -c $< -o $@
+$(BUILD_DIR)/probe/rtl8192ee_scan.o: probe/rtl8192ee_scan.c Makefile
+	@mkdir -p $(dir $@)
+	$(CC) $(RTLWIFI_CFLAGS) -c $< -o $@
+$(BUILD_DIR)/probe/kmod_info.o: probe/kmod_info.c Makefile
+	@mkdir -p $(dir $@)
+	$(CC) $(KEXT_FLAGS) -c $< -o $@
+$(PROBE_BIN): $(PROBE_LINK) probe/RTL8192EEProbe.kext/Contents/Info.plist
+	@mkdir -p $(dir $@)
+	$(LD) $(AIRPORT_LDFLAGS) -o $@ $(PROBE_LINK)
+	cp probe/RTL8192EEProbe.kext/Contents/Info.plist $(PROBE_KEXT)/Contents/Info.plist
+$(OUT_DIR)/rtlscan: probe/rtlscan.c
+	@mkdir -p $(dir $@)
+	xcrun clang -Wall -framework IOKit -framework CoreFoundation $< -o $@
+-include $(PROBE_OBJS:.o=.d)
+
+.PHONY: probe-8192ee test-8192ee
+probe-8192ee: $(PROBE_BIN) $(OUT_DIR)/rtlscan
+test-8192ee:
+	@mkdir -p $(BUILD_DIR)
+	xcrun clang++ -std=c++17 -Wall -fsanitize=address,undefined probe/test_efuse.cpp -o $(BUILD_DIR)/test_efuse && $(BUILD_DIR)/test_efuse
+	xcrun clang++ -std=c++17 -Wall -fsanitize=address,undefined probe/test_scan.cpp -o $(BUILD_DIR)/test_scan && $(BUILD_DIR)/test_scan

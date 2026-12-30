@@ -1,0 +1,10 @@
+RTL8192EE PCIe cards without BT: skip the ~20k-line btcoexist module.
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/sw.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/sw.c
+@@ -173,5 +173,5 @@
+ /* get bt coexist status */
+ static bool rtl92ee_get_btc_status(void)
+ {
+-	return true;
++	return false;
+ }

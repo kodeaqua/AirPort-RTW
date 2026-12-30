@@ -1,0 +1,14 @@
+Only the first MPDU of an aggregate carries PHY status. Without it the driver reports a stale or +10 dBm signal,
+which mac80211 averages away but the AirPortRTW frontend would show.
+
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -414,6 +414,8 @@
+ 
+ 		_rtl92ee_translate_rx_signal_stuff(hw, skb, status, pdesc8,
+ 						   p_drvinfo);
++	} else {
++		rx_status->flag |= RX_FLAG_NO_SIGNAL_VAL;
+ 	}
+ 	rx_status->signal = status->recvsignalpower + 10;
+ 	if (status->packet_report_type == TX_REPORT2) {

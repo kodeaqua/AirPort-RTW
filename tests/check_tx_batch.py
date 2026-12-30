@@ -27,6 +27,8 @@ methods = ''.join(method(cpp, s) for s in (
     'void RTW88IEEE80211::flushTxBatch()',
     'void RTW88IEEE80211::endTxBatch()'))
 bridge = method(compat, 'int rtw88_tx_batch_write(') + method(compat, 'bool rtw88_tx_batch_flush(')
+# No alternate core here: run the rtw88 bodies.
+bridge = ''.join(l for l in bridge.splitlines(True) if 'RTW88_OPS(' not in l)
 tail = cpp[cpp.index('    const bool batchOwner =', cpp.index('int RTW88IEEE80211::submitDataFrame(')):]
 tail = tail[:tail.index('\n}')]
 assert 'RTW88TxBatchScope<RTW88IEEE80211> batch(_ieee80211)' in controller

@@ -18,7 +18,8 @@ assert "cancel_delayed_work_sync(&g_coex_maintenance_work)" in compat
 assert "rtw88_coex_maintenance_worker" in compat
 assert "rtw88_coex_maintenance_start();" in iface
 stop = iface[iface.index("void RTW88IEEE80211::stop()"):]
-assert stop.index("rtw88_coex_maintenance_stop();") < stop.index("rtw_pci_remove(_pcidev)")
+assert stop.index("rtw88_coex_maintenance_stop();") < stop.index("rtw88_remove_core(_pcidev)")
+assert "rtw_pci_remove(pdev);" in iface[iface.index("static void rtw88_remove_core("):iface.index("void RTW88IEEE80211::stop()")]
 assert "AirPortRTW-1.3.1.zip" in workflow
 assert "actions/upload-artifact@v4" in workflow
 publish = workflow.split("\n  publish:", 1)[1]

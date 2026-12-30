@@ -3,6 +3,7 @@
 // Compiled as C with -mkernel; no userspace headers allowed.
 
 #include "rtw88_compat.h"
+#include "rtw88_core_ops.h"
 #include <stdarg.h>
 #include <kern/thread_call.h>
 
@@ -537,6 +538,7 @@ static void rtw88_irq_work_fn(struct work_struct *work)
 extern u32 rtw88_be_ring_avail(struct rtw_dev *rtwdev);
 u32 rtw88_be_tx_avail(void)
 {
+    if (RTW88_OPS(tx_avail)) return g_rtw88_core_ops->tx_avail();
     if (!g_irq_dev_id) return 0;
     return rtw88_be_ring_avail((struct rtw_dev *)g_irq_dev_id);
 }
@@ -1150,6 +1152,7 @@ int rtw88_compat_init(void)
 
 void rtw88_coex_maintenance_start(void)
 {
+    if (g_rtw88_core_ops) return;   /* the worker needs an rtw_dev */
     if (!g_coex_maintenance_initialized || !system_wq)
         return;
     __atomic_store_n(&g_coex_maintenance_enabled, true, __ATOMIC_RELEASE);
@@ -1179,6 +1182,7 @@ void rtw88_compat_exit(void)
     g_irq_dev_id    = NULL;
     g_irq_work_initialized = false;
     g_tx_resume_cb  = NULL;
+    g_rtw88_core_ops = NULL;
     g_hw_cbs        = NULL;
     g_kext_hw       = NULL;
     g_rtw88_vif     = NULL;
@@ -1240,6 +1244,7 @@ uintptr_t rtw88_tx_thread_id(void) { return (uintptr_t)current_thread(); }
 int rtw88_tx_batch_write(struct ieee80211_hw *hw, struct ieee80211_sta *sta,
                          struct sk_buff *skb, bool kick)
 {
+    if (RTW88_OPS(tx_write)) return g_rtw88_core_ops->tx_write(hw, sta, skb, kick);
     struct rtw_dev *dev = hw ? hw->priv : NULL;
     struct rtw_tx_pkt_info info = {0};
     if (!skb) return -EINVAL;
@@ -1257,6 +1262,7 @@ int rtw88_tx_batch_write(struct ieee80211_hw *hw, struct ieee80211_sta *sta,
 
 bool rtw88_tx_batch_flush(struct ieee80211_hw *hw)
 {
+    if (RTW88_OPS(tx_flush)) return g_rtw88_core_ops->tx_flush(hw);
     struct rtw_dev *dev = hw ? hw->priv : NULL;
     if (!dev || !test_bit(RTW_FLAG_RUNNING, dev->flags)) return false;
     rtw_hci_tx_kick_off(dev);
@@ -1291,6 +1297,7 @@ extern void rtw_pci_enable_interrupt(struct rtw_dev *rtwdev, struct rtw_pci *rtw
 
 void rtw88_reenable_interrupt(void)
 {
+    if (g_rtw88_core_ops) return;
     if (g_irq_dev_id) {
         struct rtw_dev *rtwdev = (struct rtw_dev *)g_irq_dev_id;
         struct rtw_pci *rtwpci = (struct rtw_pci *)rtwdev->priv;
@@ -1322,6 +1329,7 @@ void rtw88_debug_dump_tx_state(void)
  * ring counters (no register access), as the TX-state dump does. */
 int rtw88_be_tx_busy(void)
 {
+    if (RTW88_OPS(tx_busy)) return g_rtw88_core_ops->tx_busy();
     if (!g_irq_dev_id) return 0;
     u32 sw_wp = 0, sw_rp = 0, qlen = 0;
     rtw88_get_be_ring_state((struct rtw_dev *)g_irq_dev_id, &sw_wp, &sw_rp, &qlen);
@@ -1332,7 +1340,7 @@ int rtw88_be_tx_busy(void)
  * ring for events while the TX path is idle. */
 void rtw88_debug_dump_tx_state_to(int to_ring)
 {
-    if (!g_irq_dev_id) return;
+    if (!g_irq_dev_id || g_rtw88_core_ops) return;
     struct rtw_dev *rtwdev = (struct rtw_dev *)g_irq_dev_id;
 
     u32 himr0    = rtw_read32(rtwdev, RTW88_DBG_RTK_PCI_HIMR0);
@@ -1393,6 +1401,7 @@ void rtw88_debug_dump_tx_state_to(int to_ring)
 
 bool rtw88_is_scanning(void)
 {
+    if (RTW88_OPS(is_scanning)) return g_rtw88_core_ops->is_scanning();
     if (!g_rtw88_hw || !g_rtw88_hw->priv) return false;
     struct rtw_dev *rtwdev = (struct rtw_dev *)g_rtw88_hw->priv;
     return test_bit(RTW_FLAG_SCANNING, rtwdev->flags);
@@ -1400,6 +1409,7 @@ bool rtw88_is_scanning(void)
 
 bool rtw88_hw_scan_supported(struct ieee80211_hw *hw)
 {
+    if (RTW88_OPS(hw_scan_supported)) return g_rtw88_core_ops->hw_scan_supported(hw);
     if (!hw || !hw->priv) return false;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
     /* The macOS caller does not populate the probe SSIDs/IEs required by
@@ -1413,6 +1423,7 @@ bool rtw88_hw_scan_supported(struct ieee80211_hw *hw)
 
 void rtw88_sw_scan_start(struct ieee80211_hw *hw, struct ieee80211_vif *vif)
 {
+    if (RTW88_OPS(sw_scan_start)) { g_rtw88_core_ops->sw_scan_start(hw, vif); return; }
     if (!hw || !hw->priv || !vif) return;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
     struct rtw_vif *rtwvif = (struct rtw_vif *)vif->drv_priv;
@@ -1429,6 +1440,7 @@ void rtw88_sw_scan_start(struct ieee80211_hw *hw, struct ieee80211_vif *vif)
  * port after power-up; calling add_interface again would leak a port/mac_id. */
 int rtw88_restore_interface(struct ieee80211_hw *hw, struct ieee80211_vif *vif)
 {
+    if (RTW88_OPS(restore_interface)) return g_rtw88_core_ops->restore_interface(hw, vif);
     if (!hw || !hw->priv || !vif) return -EINVAL;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
     struct rtw_vif *rtwvif = (struct rtw_vif *)vif->drv_priv;
@@ -1445,6 +1457,7 @@ int rtw88_set_station_mac(struct ieee80211_hw *hw,
                           struct ieee80211_vif *vif,
                           const uint8_t *mac)
 {
+    if (RTW88_OPS(set_station_mac)) return g_rtw88_core_ops->set_station_mac(hw, vif, mac);
     if (!hw || !hw->priv || !vif || !mac)
         return -EINVAL;
 
@@ -1466,6 +1479,7 @@ int rtw88_set_station_mac(struct ieee80211_hw *hw,
 
 void rtw88_sw_scan_switch_channel(struct ieee80211_hw *hw)
 {
+    if (RTW88_OPS(sw_scan_switch_channel)) { g_rtw88_core_ops->sw_scan_switch_channel(hw); return; }
     if (!hw || !hw->priv) return;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
 
@@ -1479,6 +1493,7 @@ void rtw88_sw_scan_switch_channel(struct ieee80211_hw *hw)
  * frames on the new channel. */
 void rtw88_awdl_switch_channel(struct ieee80211_hw *hw)
 {
+    if (RTW88_OPS(sw_scan_switch_channel)) { g_rtw88_core_ops->sw_scan_switch_channel(hw); return; }
     if (!hw || !hw->priv) return;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
     mutex_lock(&rtwdev->mutex);
@@ -1495,6 +1510,7 @@ void rtw88_awdl_switch_channel(struct ieee80211_hw *hw)
  * the expensive RFK for normal association/channel setup. */
 void rtw88_awdl_timeslice_switch_channel(struct ieee80211_hw *hw)
 {
+    if (RTW88_OPS(sw_scan_switch_channel)) { g_rtw88_core_ops->sw_scan_switch_channel(hw); return; }
     if (!hw || !hw->priv) return;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
     mutex_lock(&rtwdev->mutex);
@@ -1504,6 +1520,7 @@ void rtw88_awdl_timeslice_switch_channel(struct ieee80211_hw *hw)
 
 void rtw88_sw_scan_complete(struct ieee80211_hw *hw, struct ieee80211_vif *vif)
 {
+    if (RTW88_OPS(sw_scan_complete)) { g_rtw88_core_ops->sw_scan_complete(hw, vif); return; }
     if (!hw || !hw->priv || !vif) return;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
 
@@ -1540,7 +1557,7 @@ static bool g_coex_join_5g = false;
 
 void rtw88_coex_join_end(struct ieee80211_hw *hw, bool successful)
 {
-    if (!hw || !hw->priv) return;
+    if (!hw || !hw->priv || g_rtw88_core_ops) return;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
     mutex_lock(&rtwdev->mutex);
     if (g_coex_join_pending) {
@@ -1559,6 +1576,7 @@ void rtw88_connect_hw_setup(struct ieee80211_hw *hw,
                              struct ieee80211_vif *vif,
                              const uint8_t *bssid)
 {
+    if (RTW88_OPS(connect_hw_setup)) { g_rtw88_core_ops->connect_hw_setup(hw, vif, bssid); return; }
     if (!hw || !hw->priv || !vif || !bssid) return;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
     struct rtw_vif *rtwvif = (struct rtw_vif *)vif->drv_priv;
@@ -1630,6 +1648,7 @@ void rtw88_restore_connected_hw(struct ieee80211_hw *hw,
                                  struct ieee80211_vif *vif,
                                  const uint8_t *bssid)
 {
+    if (RTW88_OPS(restore_connected_hw)) { g_rtw88_core_ops->restore_connected_hw(hw, vif, bssid); return; }
     if (!hw || !hw->priv || !vif || !bssid) return;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
     struct rtw_vif *rtwvif = (struct rtw_vif *)vif->drv_priv;
@@ -1664,6 +1683,7 @@ void rtw88_restore_connected_hw_timeslice(struct ieee80211_hw *hw,
                                           struct ieee80211_vif *vif,
                                           const uint8_t *bssid)
 {
+    if (RTW88_OPS(restore_connected_hw_timeslice)) { g_rtw88_core_ops->restore_connected_hw_timeslice(hw, vif, bssid); return; }
     if (!hw || !hw->priv || !vif || !bssid) return;
     struct rtw_dev *rtwdev = (struct rtw_dev *)hw->priv;
     struct rtw_vif *rtwvif = (struct rtw_vif *)vif->drv_priv;
@@ -1680,6 +1700,7 @@ void rtw88_restore_connected_hw_timeslice(struct ieee80211_hw *hw,
 
 void rtw88_get_fw_version(struct rtw_dev *rtwdev, uint16_t *version, uint8_t *sub_version)
 {
+    if (RTW88_OPS(get_fw_version)) { g_rtw88_core_ops->get_fw_version(rtwdev, version, sub_version); return; }
     if (version) *version = 0;
     if (sub_version) *sub_version = 0;
     if (!rtwdev) return;
@@ -1689,6 +1710,7 @@ void rtw88_get_fw_version(struct rtw_dev *rtwdev, uint16_t *version, uint8_t *su
 
 void rtw88_get_chip_name(struct rtw_dev *rtwdev, char *name_buf, size_t buf_sz)
 {
+    if (RTW88_OPS(get_chip_name)) { g_rtw88_core_ops->get_chip_name(rtwdev, name_buf, buf_sz); return; }
     if (!name_buf || buf_sz == 0) return;
     name_buf[0] = '\0';
     if (!rtwdev || !rtwdev->chip) {
@@ -1707,6 +1729,7 @@ void rtw88_get_chip_name(struct rtw_dev *rtwdev, char *name_buf, size_t buf_sz)
 
 void rtw88_get_stats(struct rtw_dev *rtwdev, uint32_t *tx_bytes, uint32_t *rx_bytes)
 {
+    if (RTW88_OPS(get_stats)) { g_rtw88_core_ops->get_stats(rtwdev, tx_bytes, rx_bytes); return; }
     if (tx_bytes) *tx_bytes = 0;
     if (rx_bytes) *rx_bytes = 0;
     if (!rtwdev) return;
@@ -1716,6 +1739,7 @@ void rtw88_get_stats(struct rtw_dev *rtwdev, uint32_t *tx_bytes, uint32_t *rx_by
 
 uint8_t rtw88_get_tx_nss(struct rtw_dev *rtwdev)
 {
+    if (RTW88_OPS(get_tx_nss)) return g_rtw88_core_ops->get_tx_nss(rtwdev);
     if (!rtwdev) return 1;
 
     /* main.c normalises efuse.hw_cap.nss against rf_path_num during
@@ -1734,7 +1758,7 @@ void rtw88_get_tx_rate_snapshot(struct ieee80211_sta *sta,
 {
     if (!out) return;
     memset(out, 0, sizeof(*out));
-    if (!sta) return;
+    if (!sta || g_rtw88_core_ops) return;
     struct rtw_sta_info *si = (struct rtw_sta_info *)sta->drv_priv;
     const u32 bit_rate = READ_ONCE(si->ra_report.bit_rate);
     if (!bit_rate) return;
@@ -1760,3 +1784,7 @@ uint32_t rtw88_read_log(char *out_buf, uint32_t max_len)
     IOSimpleLockUnlock(rtw88_log_lock);
     return read;
 }
+
+/* Optional core dispatch (see rtw88_core_ops.h). NULL = original rtw88/PCIe behavior. */
+const struct rtw88_core_ops *g_rtw88_core_ops = NULL;
+void rtw88_set_core_ops(const struct rtw88_core_ops *ops) { g_rtw88_core_ops = ops; }

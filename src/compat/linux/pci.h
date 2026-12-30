@@ -44,6 +44,11 @@ struct pci_device_id {
 /* rtw8821CE */
 #define PCI_DEVICE_ID_RTL8821C  0xC821
 
+struct pci_bus {
+    struct pci_dev *self;
+    u8 number;
+};
+
 struct pci_dev {
     u16 vendor;
     u16 device;
@@ -73,6 +78,10 @@ struct pci_dev {
     u64 rx_bytes_saved;
     u64 rx_sync_drops;
     u64 rx_alloc_drops;
+
+    /* consumed by rtlwifi only */
+    struct pci_bus *bus;
+    u32 devfn;
 };
 
 /* PCI config space */

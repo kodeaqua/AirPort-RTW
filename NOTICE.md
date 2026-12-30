@@ -41,3 +41,6 @@ the date; the full change history is in the Git log and `CHANGELOG.md`.
 
 The combined AirPort-RTW driver is distributed under GPLv2. This does not
 relicense the SDK, the firmware or the bundled dependency kexts.
+
+The optional RTL8192EE core is fetched from Linux v6.17 `drivers/net/wireless/realtek/rtlwifi` (GPL-2.0, Realtek
+Corporation and contributors). `src/rtlwifi/` and `probe/` contain code ported from it.

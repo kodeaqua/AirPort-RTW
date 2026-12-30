@@ -95,7 +95,22 @@ struct ieee80211_mgmt {
             u8 variable[0];
         } __packed probe_resp;
         struct {
-            u8 variable[0];
+            u8 category;
+            union {
+                struct {
+                    u8 action_code, dialog_token;
+                    __le16 capab, timeout, start_seq_num;
+                } __packed addba_req;
+                struct {
+                    u8 action_code, dialog_token;
+                    __le16 status, capab, timeout;
+                } __packed addba_resp;
+                struct {
+                    u8 action_code;
+                    __le16 params, reason_code;
+                } __packed delba;
+                struct { u8 action, smps_control; } __packed ht_smps;
+            } u;
         } __packed action;
     } u;
 } __packed;
@@ -199,6 +214,7 @@ struct ieee80211_channel {
     u32 flags;
     int max_power;
     int max_reg_power;
+    bool beacon_found;
 };
 
 struct ieee80211_rate {
@@ -324,6 +340,8 @@ static inline void wiphy_ext_feature_set(struct wiphy *wiphy,
 #define IEEE80211_HW_WANT_MONITOR_VIF           (1u << 13)
 #define IEEE80211_HW_NO_AUTO_VIF                (1u << 14)
 #define IEEE80211_HW_SW_CRYPTO_CONTROL          (1u << 15)
+#define IEEE80211_HW_PS_NULLFUNC_STACK          (1u << 16)
+#define IEEE80211_HW_CONNECTION_MONITOR         (1u << 17)
 
 /* ieee80211_hw_set(hw, FLAG) → hw->flags |= IEEE80211_HW_FLAG */
 #define ieee80211_hw_set(hw, flg)   ((hw)->flags |= IEEE80211_HW_##flg)
@@ -345,13 +363,19 @@ struct ieee80211_hw {
     u32  vif_data_size;
 
     /* hw->conf: current config flags consulted by driver */
-    struct {
+    struct ieee80211_conf {
         u32  flags;
         int  power_level;
         u16  listen_interval;
         int  dynamic_ps_timeout;
         struct cfg80211_chan_def chandef;
+        u8   ps_dtim_period;
     } conf;
+
+    /* consumed by rtlwifi only */
+    u16  max_listen_interval;
+    u16  max_rx_aggregation_subframes;
+    const char *rate_control_algorithm;
 
     void *kext_hw;
 };
@@ -832,6 +856,8 @@ struct ieee80211_vif_chanctx_switch {
     struct ieee80211_chanctx_conf   *new_ctx;
 };
 
+enum sta_notify_cmd { STA_NOTIFY_SLEEP, STA_NOTIFY_AWAKE };
+
 struct ieee80211_ops {
     void (*tx)(struct ieee80211_hw *hw,
                struct ieee80211_tx_control *control,
@@ -927,6 +953,13 @@ struct ieee80211_ops {
     void (*unassign_vif_chanctx)(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
                                   struct ieee80211_bss_conf *link_conf,
                                   struct ieee80211_chanctx_conf *ctx);
+    /* provided by rtlwifi only */
+    void (*sta_notify)(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+                       enum sta_notify_cmd cmd, struct ieee80211_sta *sta);
+    u64  (*get_tsf)(struct ieee80211_hw *hw, struct ieee80211_vif *vif);
+    void (*set_tsf)(struct ieee80211_hw *hw, struct ieee80211_vif *vif, u64 tsf);
+    void (*reset_tsf)(struct ieee80211_hw *hw, struct ieee80211_vif *vif);
+    void (*rfkill_poll)(struct ieee80211_hw *hw);
 };
 
 /* ieee80211_link_sta — per-link station (deflink is the only link for non-MLO) */
@@ -965,15 +998,17 @@ static inline int ieee80211_emulate_switch_vif_chanctx(struct ieee80211_hw *hw,
         enum ieee80211_chanctx_switch_mode mode) { return 0; }
 
 /* Ampdu params */
-struct ieee80211_ampdu_params {
-    enum { IEEE80211_AMPDU_RX_START, IEEE80211_AMPDU_RX_STOP,
+enum ieee80211_ampdu_mlme_action { IEEE80211_AMPDU_RX_START, IEEE80211_AMPDU_RX_STOP,
            IEEE80211_AMPDU_TX_START, IEEE80211_AMPDU_TX_START_IMMEDIATE,
            IEEE80211_AMPDU_TX_STOP_CONT,
            IEEE80211_AMPDU_TX_STOP_FLUSH, IEEE80211_AMPDU_TX_STOP_FLUSH_CONT,
-           IEEE80211_AMPDU_TX_OPERATIONAL } action;
+           IEEE80211_AMPDU_TX_OPERATIONAL };
+
+struct ieee80211_ampdu_params {
+    enum ieee80211_ampdu_mlme_action action;
     struct ieee80211_sta *sta;
     u16 tid;
-    u16 *ssn;
+    u16 ssn;
     u8  buf_size;
     bool amsdu;
     u16 timeout;

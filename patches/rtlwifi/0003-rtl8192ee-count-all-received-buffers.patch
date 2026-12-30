@@ -1,0 +1,15 @@
+--- a/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
++++ b/drivers/net/wireless/realtek/rtlwifi/rtl8192ee/trx.c
+@@ -483,8 +483,10 @@
+ 	if (!start_rx)
+ 		return 0;
+ 
+-	remind_cnt = calc_fifo_space(read_point, write_point,
+-				     RTL_PCI_MAX_RX_COUNT);
++	/* Filled buffers, not free space: calc_fifo_space() keeps one slot back,
++	 * which left the newest frame waiting for the next interrupt.
++	 */
++	remind_cnt = (read_point - write_point) & (RTL_PCI_MAX_RX_COUNT - 1);
+ 
+ 	if (remind_cnt == 0)
+ 		return 0;

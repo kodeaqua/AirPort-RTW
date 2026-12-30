@@ -39,7 +39,8 @@ rx = method(backend, 'void RTW88IEEE80211::rxFrame(')
 noise = method(backend, 'RTW88LinkNoise::Reading RTW88IEEE80211::linkNoise()')
 descriptor = method(rx_wrapper, 'void rtw_rx_query_rx_desc(').replace(
     '_Static_assert(', 'static_assert(').replace('*d = desc;', '*d = static_cast<const rtw_rx_desc *>(desc);')
-restore = method(compat, 'void rtw88_restore_connected_hw(')
+restore = method(compat, 'void rtw88_restore_connected_hw(').replace(
+    '    if (RTW88_OPS(restore_connected_hw)) { g_rtw88_core_ops->restore_connected_hw(hw, vif, bssid); return; }\n', '')
 pre = r'''
 #include <cassert>
 #include <cstdint>
