@@ -16,6 +16,7 @@ VERSION = '1.3.1'
 NOTICES = {
     'LICENSE': 'GPL-2.0.txt',
     'NOTICE.md': 'NOTICE.md',
+    'firmware/LICENCE.rtlwifi-firmware.txt': 'LICENCE.rtlwifi-firmware.txt',
     'experimental/wpa3/rtw80211/sae/NOTICE.txt': 'SAE-NOTICE.txt',
     'experimental/wpa3/rtw80211/sae/third_party/hostap/COPYING': 'hostap-COPYING',
     'experimental/wpa3/rtw80211/sae/third_party/mbedtls/LICENSE': 'mbedtls-LICENSE',
