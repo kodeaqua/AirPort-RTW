@@ -439,9 +439,12 @@ int del_timer(struct timer_list *timer)
 
 int del_timer_sync(struct timer_list *timer)
 {
-    timer->active = 0;
     if (timer->call) {
-        thread_call_cancel_wait(timer->call);
+        /* A callback already past its active check may re-arm itself while we wait. */
+        do {
+            timer->active = 0;
+            thread_call_cancel_wait(timer->call);
+        } while (timer->active);
         thread_call_free(timer->call);
         timer->call = NULL;
     }
