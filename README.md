@@ -1,13 +1,13 @@
-# AirPort-RTW 1.3.1
+# AirPort-RTW 1.4.0
 
 A Wi-Fi driver for supported Realtek PCIe cards on x86_64 Hackintosh systems.
 It works with the normal macOS Wi-Fi menu.
 
-**Version 1.3.1 improves packet handling during large downloads and reuses memory buffers.**
+**Version 1.4.0 adds experimental support for the RTL8192EE (802.11n, 2.4 GHz).**
 
-[Download 1.3.1](https://github.com/JoMei9019-real/AirPort-RTW/releases/tag/v1.3.1)
+[Download 1.4.0](https://github.com/kodeaqua/AirPort-RTW/releases/tag/v1.4.0)
 · [Installation guide](docs/INSTALLATION.md)
-· [Release notes](RELEASE_1_3_1.md)
+· [Release notes](RELEASE_1_4_0.md)
 
 ## What it does
 
@@ -34,6 +34,7 @@ with more routers. A router showing “11k” or “11v” does not confirm ever
 | RTL8822BE | `10ec:b822` | Supported |
 | RTL8822CE | `10ec:c822`, `10ec:c82f` | Supported |
 | RTL8814AE | `10ec:8813` | Experimental; needs hardware testing |
+| RTL8192EE | `10ec:818b` | Experimental; 2.4 GHz only, see [notes](docs/RTL8192EE.md) |
 
 RTL8812AE, USB and SDIO adapters are not supported. A listed card does not
 guarantee compatibility with every laptop or EFI configuration.
@@ -41,7 +42,7 @@ guarantee compatibility with every laptop or EFI configuration.
 ## Install or update
 
 1. Back up your working EFI folder and keep a way to restore it.
-2. Download **AirPortRTW-1.3.1.zip** from the release page and extract it.
+2. Download **AirPortRTW-1.4.0.zip** from the release page and extract it.
    The ZIP contains the kext and `BOOT-ARGS.txt`. Guides are available online.
    The “Source code” downloads do not contain a ready-to-use driver.
 3. Follow the [installation guide](docs/INSTALLATION.md) for your macOS version.
@@ -60,7 +61,7 @@ To check which build is loaded, run this in Terminal:
 ioreg -r -c AirPortRTW -l | grep DriverBuild
 ```
 
-For this release, the result should show `1.3.1`.
+For this release, the result should show `1.4.0`.
 
 ## Bluetooth on macOS Tahoe 26.7.5
 

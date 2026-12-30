@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '1.3.1'
+VERSION = '1.4.0'
 NOTICES = {
     'LICENSE': 'GPL-2.0.txt',
     'NOTICE.md': 'NOTICE.md',
@@ -38,7 +38,7 @@ def verify(path):
         binary = archive.read(binary_name)
         assert struct.unpack_from('<II', binary) == (0xfeedfacf, 0x1000007), 'Expected thin x86_64 Mach-O'
         assert VERSION.encode() + b'\0' in binary
-        assert b'1.3.1-beta' not in binary.lower()
+        assert b'1.4.0-beta' not in binary.lower()
         assert b' (AirPortRTW ' + VERSION.encode() + b')' in binary
         assert b'RX_QOS_HT_CONTROL_FRAMES' in binary
         for key in (b'TX_QUEUE_CAPACITY_TARGET', b'TX_QUEUE_PEAK', b'TX_GATE_DEPTH_CHECKS', b'TX_START_CALLS'):

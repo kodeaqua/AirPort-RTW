@@ -69,7 +69,7 @@ After rebooting, run:
 ioreg -r -c AirPortRTW -l | grep DriverBuild
 ```
 
-The loaded driver should report `1.3.1`. If there is no result, first check
+The loaded driver should report `1.4.0`. If there is no result, first check
 the PCI ID, enabled OpenCore entry, duplicate drivers and required Apple Wi-Fi
 components. Then test Wi-Fi toggling, WPA2/WPA3 connections as available, Internet access,
 and sleep/wake. A successful boot alone is not a complete compatibility test.
